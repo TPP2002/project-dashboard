@@ -16,7 +16,7 @@ const { spawn: defaultSpawn } = require('node:child_process');
 const DISPATCHER_ENTRY = ['--import', 'tsx', 'scripts/codex/codex-dispatch.ts', 'resources'];
 
 const ACTIONS = new Set(['add', 'login', 'enable', 'disable', 'remove', 'refresh', 'clear-limit']);
-const PROVIDERS = new Set(['workbuddy', 'qoder', 'trae', 'codex', 'deepseek', 'claude']);
+const PROVIDERS = new Set(['workbuddy', 'qoder', 'trae', 'raccoon', 'codex', 'deepseek', 'claude']);
 const KEY_PROVIDERS = new Set(['deepseek', 'claude']);
 const ID_RE = /^[a-z]+-[0-9]+$/;
 const MODEL_RE = /^[A-Za-z0-9._*-]{1,64}$/;
