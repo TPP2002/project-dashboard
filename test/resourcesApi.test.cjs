@@ -327,7 +327,8 @@ test('白名单校验函数可单独断言', () => {
   assert.equal(validateModel('claude-sonnet-4-5'), null);
   assert.equal(validateModel('*'), null);
   assert.deepEqual([...ACTIONS].sort(), ['add', 'clear-limit', 'disable', 'enable', 'login', 'refresh', 'remove']);
-  assert.deepEqual([...PROVIDERS].sort(), ['claude', 'codex', 'deepseek', 'qoder', 'trae', 'workbuddy']);
+  assert.deepEqual([...PROVIDERS].sort(), ['claude', 'codex', 'deepseek', 'qoder', 'raccoon', 'trae', 'workbuddy']);
+  assert.equal(validateProvider('raccoon'), null);
   assert.deepEqual(buildAction({ action: 'refresh' }), { args: ['refresh'], isLogin: false, loginId: null });
 });
 
