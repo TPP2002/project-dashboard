@@ -16,11 +16,12 @@ function makeBoard(id: string) {
   return { schemaVersion: '1.0', project: { id, name: id }, tasks: [], activity: [] }
 }
 
-function harness(fixtures: { projects?: any[]; boards?: Record<string, any>; failBoards?: string[]; failProjects?: boolean } = {}) {
+function harness(fixtures: { projects?: any[]; boards?: Record<string, any>; failBoards?: string[]; failActivity?: string[]; failProjects?: boolean } = {}) {
   const state = {
     projects: fixtures.projects ?? [],
     boards: fixtures.boards ?? {},
     failBoards: new Set(fixtures.failBoards ?? []),
+    failActivity: new Set(fixtures.failActivity ?? []),
     failProjects: fixtures.failProjects === true,
   }
   const api = {
@@ -28,7 +29,8 @@ function harness(fixtures: { projects?: any[]; boards?: Record<string, any>; fai
       if (state.failProjects) throw new Error('项目清单读取失败')
       return state.projects.map((p) => ({ ...p }))
     },
-    fetchBoard: async (id: string) => {
+    fetchBoard: async (id: string, options?: { fields?: string }) => {
+      if (options?.fields === 'activity' && state.failActivity.has(id)) throw new Error(`活动读取失败 ${id}`)
       if (state.failBoards.has(id)) throw new Error(`看板读取失败 ${id}`)
       const board = state.boards[id]
       if (!board) throw new Error(`看板读取失败 ${id}`)
@@ -148,5 +150,29 @@ test('B5: refresh 再碰上同一个坏项目，全局 error 仍为空', async (
     await h.store.refresh()
     assert.equal(h.store.error, null)
     assert.match(h.store.boardErrors.bad, /看板读取失败 bad/)
+  } finally { h.dispose() }
+})
+
+test('B6: 全部项目补历史时只记录坏项目的错误', async () => {
+  const h = harness({ projects: threeProjects, boards: threeBoards, failActivity: ['bad'] })
+  try {
+    await h.store.init()
+    h.store.loadFullActivities(threeProjects.map(p => p.id), false)
+    await h.tick()
+    assert.equal(h.store.error, null)
+    assert.deepEqual(Object.keys(h.store.boardErrors), ['bad'])
+    assert.equal(h.store.boardErrors.bad, '活动读取失败 bad')
+    assert.equal(h.store.activityComplete['good-a'], true)
+    assert.equal(h.store.activityComplete['good-b'], true)
+  } finally { h.dispose() }
+})
+
+test('B7: 点名单个项目补历史失败时写入全局 error', async () => {
+  const h = harness({ projects: threeProjects, boards: threeBoards, failActivity: ['bad'] })
+  try {
+    await h.store.init()
+    h.store.loadFullActivities(['bad'], true)
+    await h.tick()
+    assert.equal(h.store.error, '活动读取失败 bad')
   } finally { h.dispose() }
 })

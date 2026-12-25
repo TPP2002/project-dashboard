@@ -204,6 +204,17 @@ export const useBoardStore = defineStore('board', () => {
     pendingActivity.set(pid, request)
     return request
   }
+  function loadFullActivities(pids: string[], single: boolean): void {
+    const generation = loadGeneration
+    for (const pid of pids) {
+      ensureFullActivity(pid).catch((err) => {
+        if (generation !== loadGeneration) return
+        const message = err instanceof Error ? err.message : String(err)
+        if (single) error.value = message
+        else boardErrors.value = { ...boardErrors.value, [pid]: message }
+      })
+    }
+  }
   async function loadAllBoards() {
     await Promise.allSettled(projects.value.map((p) => loadBoard(p.id)))
   }
@@ -300,7 +311,7 @@ export const useBoardStore = defineStore('board', () => {
     projectList, allBoards, currentBoard, currentBoardError, currentTasks, currentStatusCounts,
     currentProgress, pendingDecisions, pendingCount, decidedHistory, unlandedDecisions, unlandedCount, unlandedByTask, presumedLandedByTask, globalActivity, todayDoneCount, selectedBoard, selectedTask,
     isPulsing,
-    init, loadProjects, loadModules, loadBoard, loadAllBoards, ensureFullActivity, selectProject,
+    init, loadProjects, loadModules, loadBoard, loadAllBoards, ensureFullActivity, loadFullActivities, selectProject,
     openTask, closeTask, decide, undecide, startStream, stopStream, refresh,
   }
 })
