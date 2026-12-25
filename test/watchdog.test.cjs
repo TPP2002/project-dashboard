@@ -22,6 +22,10 @@ test('render: ASCII CRLF cmd, hidden vbs and UTF-16 task', () => {
   const xml = r.xml.subarray(2).toString('utf16le');
   for (const text of ['wscript.exe', 'PT5M', 'IgnoreNew', 'PT0S', 'LogonTrigger']) assert.ok(xml.includes(text));
 });
+test('task priority is normal so the service does not inherit background cpu, disk and memory priority', () => {
+  const xml = fixture().dog.render().xml.subarray(2).toString('utf16le');
+  assert.match(xml, /<Settings>.*<Priority>4<\/Priority>.*<\/Settings>/);
+});
 test('status reads nested launcher record', () => {
   const f = fixture();
   f.files.set(path.join('C:/path/to/dashboard', 'launcher-instance.json'), JSON.stringify({ key: 'key', ticket: 'ticket', pids: { wrapper: 11, watcher: 22, server: 33 }, startedAt: 'today' }));
