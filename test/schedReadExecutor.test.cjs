@@ -184,7 +184,7 @@ test('reader errors preserve status/message and do not kill the reusable worker'
 });
 
 test('a stuck read expires, releases all subscribers and permits one replacement worker', async t => {
-  const f = fixture(t, { fault: 'hang', timeoutMs: 1000 }), e = f.executor;
+  const f = fixture(t, { fault: 'hang', timeoutMs: 1000, hardTimeoutMs: 1000 }), e = f.executor;
   const pending = Promise.allSettled([e.run(f.request()), e.run(f.request()), e.run(f.request('tickets.csv'))]);
   let deadline;
   try {
@@ -199,6 +199,39 @@ test('a stuck read expires, releases all subscribers and permits one replacement
     assert.equal(f.workers.length, 2); assert.equal(f.workers[0].threadId, -1);
     assert.equal(e.stats().pending, 0);
   } finally { clearTimeout(deadline); await e.close(); }
+});
+
+test('slow read keeps its worker: a timed-out waiter leaves while a later identical request joins the same read', async t => {
+  const f = fixture(t, { block: true, timeoutMs: 200, hardTimeoutMs: 10000 }), e = f.executor;
+  f.onCleanup(() => f.release());
+  const first = e.run(f.request());
+  await until(() => Atomics.load(f.gate, 0) === 1);
+  await assert.rejects(first, /超时/);
+  assert.equal(e.stats().active, 1); assert.equal(e.stats().waiters, 0); assert.equal(f.workers.length, 1);
+  const second = e.run(f.request());
+  assert.equal(e.stats().waiters, 1);
+  f.release();
+  assert.equal((await second).total, 3);
+  assert.equal(f.workers.length, 1, 'the same worker kept reading; no replacement was started');
+});
+
+test('a read nobody waits for anymore finishes on the same worker, which stays reusable', async t => {
+  const f = fixture(t, { block: true, timeoutMs: 200, hardTimeoutMs: 10000 }), e = f.executor;
+  f.onCleanup(() => f.release());
+  const first = e.run(f.request());
+  await until(() => Atomics.load(f.gate, 0) === 1);
+  await assert.rejects(first, /超时/);
+  f.release();
+  await until(() => e.stats().active === 0);
+  assert.equal(e.stats().pending, 0); assert.equal(f.workers.length, 1);
+  assert.equal((await e.run(f.request())).total, 3);
+  assert.equal(f.workers.length, 1);
+});
+
+test('hardTimeoutMs must be a positive safe integer not below timeoutMs', () => {
+  assert.throws(() => createSchedReadExecutor({ timeoutMs: 1000, hardTimeoutMs: 999 }));
+  assert.throws(() => createSchedReadExecutor({ hardTimeoutMs: 0 }));
+  assert.throws(() => createSchedReadExecutor({ hardTimeoutMs: 1.5 }));
 });
 
 test('message deserialization errors settle active and queued reads and allow recovery', async t => {

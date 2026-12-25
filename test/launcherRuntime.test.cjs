@@ -1262,6 +1262,7 @@ function watchDeps(env, over = {}) {
     intervalMs: 20,
     shareFailBudgetMs: 1000,
     spawn: () => child,
+    setPriority: () => {},
     stopTree: async () => ({ ok: true }),
     // R9：起服前归属确认 + 登记读改写都走 record.write.lock 临界区的真实现。
     confirmOwn: lr.confirmOwnRecordLocked,
