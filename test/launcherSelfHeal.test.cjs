@@ -52,6 +52,7 @@ function makeWatchDeps(env, { ticketId, wrapperPid, exitPlan, over = {} }) {
   let wrapperDead = false;
   const spawned = [];
   const spawnTimes = [];
+  const priorityCalls = [];
   const d = {
     platform: process.platform,
     cwd: env.dir,
@@ -70,6 +71,7 @@ function makeWatchDeps(env, { ticketId, wrapperPid, exitPlan, over = {} }) {
       return c;
     },
     stopTree: async () => ({ ok: true }),
+    setPriority: (pid, priority) => { priorityCalls.push([pid, priority]); },
     confirmOwn: lr.confirmOwnRecordLocked,
     updateOwn: lr.updateOwnRecordLocked,
     verifyGrant: async () => ({ ok: true }),
@@ -87,6 +89,7 @@ function makeWatchDeps(env, { ticketId, wrapperPid, exitPlan, over = {} }) {
   d._setWrapperDead = (v) => { wrapperDead = v; };
   d._spawned = spawned;
   d._spawnTimes = spawnTimes;
+  d._priorityCalls = priorityCalls;
   return d;
 }
 
@@ -292,4 +295,61 @@ test('退避核对归属暂时抛异常：原间隔重试核对，不增加崩�
   assert.ok(crashLogs[1].includes('第 2 次崩溃'), '核对异常不能算作第 3 次崩溃');
   process.emit('SIGINT');
   await p;
+});
+
+test('处理器优先级：首次拉起与自愈重启都提服务进程，看护自己整个生命周期只提一次', { timeout: 15000 }, async (t) => {
+  const e = makeEnv();
+  const T = 'tk-' + '7'.repeat(20);
+  const W = 4250;
+  lr.writeRecord(e.recordFile, { schema: 1, hostname: os.hostname(), mode: 'strict', key: 'k', ticketId: T, wrapperPid: W, serverPid: null });
+  const d = makeWatchDeps(e, { ticketId: T, wrapperPid: W, exitPlan: [1, null], over: { backoffBaseMs: 5 } });
+  const p = lr.runWatchServer({ ticketId: T, share: e.share, wrapperPid: W, record: e.recordFile, server: 'server.cjs', key: 'k' }, d);
+  t.after(async () => {
+    d._setWrapperDead(true);
+    await Promise.race([p, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    clean(e.dir);
+  });
+  assert.ok(await waitFor(() => d._spawned.length >= 2), '崩一次后自愈重启');
+  d._setWrapperDead(true);
+  await p;
+  assert.equal(d._spawned.length, 2);
+  const level = os.constants.priority.PRIORITY_ABOVE_NORMAL;
+  const calls = d._priorityCalls;
+  for (const child of d._spawned) {
+    const forChild = calls.filter(([pid]) => pid === child.pid);
+    assert.equal(forChild.length, 1, `服务 pid ${child.pid} 应提一次优先级`);
+    assert.equal(forChild[0][1], level);
+  }
+  const forSelf = calls.filter(([pid]) => pid === process.pid);
+  assert.equal(forSelf.length, 1, '看护自己整个生命周期只提一次');
+  assert.equal(forSelf[0][1], level);
+  clean(e.dir);
+});
+
+test('处理器优先级提不上去只记一行日志，不影响拉起与登记', { timeout: 15000 }, async (t) => {
+  const e = makeEnv();
+  const T = 'tk-' + '8'.repeat(20);
+  const W = 4252;
+  lr.writeRecord(e.recordFile, { schema: 1, hostname: os.hostname(), mode: 'strict', key: 'k', ticketId: T, wrapperPid: W, serverPid: null });
+  const errors = [];
+  const d = makeWatchDeps(e, {
+    ticketId: T, wrapperPid: W, exitPlan: [null],
+    over: {
+      setPriority: () => { throw new Error('fixture priority denied'); },
+      err: (line) => { errors.push(line); },
+    },
+  });
+  const p = lr.runWatchServer({ ticketId: T, share: e.share, wrapperPid: W, record: e.recordFile, server: 'server.cjs', key: 'k' }, d);
+  t.after(async () => {
+    d._setWrapperDead(true);
+    await Promise.race([p, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    clean(e.dir);
+  });
+  assert.ok(await waitFor(() => d._spawned.length >= 1 && lr.readRecord(e.recordFile).serverPid === d._spawned[0].pid),
+    '服务照常拉起、登记照常写入');
+  assert.equal(lr.readRecord(e.recordFile).serverPid, d._spawned[0].pid);
+  assert.ok(errors.some((line) => line.includes('处理器优先级没提上去')), 'err 记录处理器优先级没提上去');
+  d._setWrapperDead(true);
+  await p;
+  clean(e.dir);
 });

@@ -631,6 +631,7 @@ async function runWatchServer(opts, deps = {}) {
     // 但不许拿 CLI 参数冒充（R8）。
     ppid: process.ppid,
     spawn: cp.spawn.bind(cp),
+    setPriority: os.setPriority,
     stopTree,
     readRecord,
     confirmOwn: confirmOwnRecordLocked,
@@ -738,10 +739,21 @@ async function runWatchServer(opts, deps = {}) {
     });
   };
 
+  // 处理器优先级：提不上去只记一行日志，不影响拉起、不算崩溃、不重试；pid 为空时跳过。
+  const raisePriority = (pid) => {
+    if (!pid) return;
+    try {
+      d.setPriority(pid, os.constants.priority.PRIORITY_ABOVE_NORMAL);
+    } catch (e) {
+      d.err(`[launcher-watch] 处理器优先级没提上去:${(e && e.message) || e}`);
+    }
+  };
+
   // 同一张常驻票不撤不换：重启复用与首次完全相同的 argv/env/cwd；只补记 serverPid / serverStartedAt。
   const spawnServer = () => {
     currentChild = d.spawn(serverCmd, serverArgs, serverSpawnOpts);
     childAlive = true;
+    if (currentChild && currentChild.pid) raisePriority(currentChild.pid);
     updateOwnRecord((r) => ({
       ...(r || {}),
       watcherPid: process.pid,
@@ -802,6 +814,7 @@ async function runWatchServer(opts, deps = {}) {
     if (backoffTimer && typeof backoffTimer.unref === 'function') backoffTimer.unref();
   };
 
+  raisePriority(process.pid);
   spawnServer();
 
   const finish = (fallback, { keepRecord = false } = {}) => {
