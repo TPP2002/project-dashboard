@@ -179,7 +179,8 @@ onBeforeUnmount(() => {
   color: var(--bad);
   font-size: var(--fs-base);
 }
-.errline { display: inline-flex; align-items: center; gap: var(--s2); }
+.errline { display: inline-flex; min-width: 0; align-items: center; gap: var(--s2); overflow-wrap: anywhere; }
+.errbar .btn, .errline > svg { flex-shrink: 0; }
 .loading-line { position: absolute; top: 0; right: 0; left: 0; }
 
 @media (max-width: 700px) {
