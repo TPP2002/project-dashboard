@@ -36,6 +36,7 @@ const REGISTRY = {
   cloud: ['./cloudCmd.cjs', 'cloud'],
   // —— 已实现（core+cli 承重墙）——
   register: ['./commands.cjs', 'register'], add: ['./commands.cjs', 'add'],
+  retire: ['./retire.cjs', 'retire'],
   claim: ['./commands.cjs', 'claim'], unclaim: ['./commands.cjs', 'unclaim'],
   assign: ['./commands.cjs', 'assign'],
   unassign: ['./commands.cjs', 'unassign'],
@@ -91,7 +92,7 @@ const REGISTRY = {
 const NO_AUTO_PROJECT = new Set([
   'cloud',
   'register', 'enroll', 'release', 'claim-check', 'identifier-check', 'hooks-global', 'hooks-trunk-guard', 'sync-progress', 'protocol',
-  'reconcile', 'reconcile-schedule',
+  'reconcile', 'reconcile-schedule', 'retire',
 ]);
 
 /**

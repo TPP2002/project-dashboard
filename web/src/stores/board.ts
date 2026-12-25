@@ -24,6 +24,7 @@ export const useBoardStore = defineStore('board', () => {
   const conn = ref<ConnState>('offline')
   const loading = ref(false)
   const error = ref<string | null>(null)
+  const boardErrors = ref<Record<string, string>>({})
   const initialized = ref(false)
   const pulses = reactive(new Set<string>())
   // 中心/聚合视图（待拍板 / 待落地 / 拍板历史 / 风险）的项目范围：
@@ -43,6 +44,10 @@ export const useBoardStore = defineStore('board', () => {
   const currentBoard = computed<Board | null>(() =>
     currentProjectId.value ? boards.value[currentProjectId.value] ?? null : null,
   )
+  const currentBoardError = computed<string | null>(() => {
+    const id = currentProjectId.value
+    return id ? boardErrors.value[id] ?? null : null
+  })
   const currentTasks = computed<Task[]>(() => currentBoard.value?.tasks ?? [])
   const currentStatusCounts = computed(() => derive.statusCounts(currentBoard.value))
   const currentProgress = computed(() => derive.progress(currentBoard.value))
@@ -151,7 +156,23 @@ export const useBoardStore = defineStore('board', () => {
   }
   function loadBoard(id: string, opts: { detect?: boolean } = {}) {
     const generation = loadGeneration
-    return boardRequests(id, opts.detect === true, detect => readBoard(id, detect, generation))
+    return boardRequests(id, opts.detect === true, detect => readBoard(id, detect, generation)).then(
+      (board) => {
+        if (generation === loadGeneration && id in boardErrors.value) {
+          const next = { ...boardErrors.value }
+          delete next[id]
+          boardErrors.value = next
+        }
+        return board
+      },
+      (err) => {
+        if (generation === loadGeneration) {
+          const message = err instanceof Error ? err.message : String(err)
+          boardErrors.value = { ...boardErrors.value, [id]: message }
+        }
+        throw err
+      },
+    )
   }
 
   /** 全量历史只替换 activity，不触发增量事件；同项目并发调用共用一个 Promise。 */
@@ -183,13 +204,19 @@ export const useBoardStore = defineStore('board', () => {
     pendingActivity.set(pid, request)
     return request
   }
-  async function loadAllBoards() {
-    const results = await Promise.allSettled(projects.value.map((p) => loadBoard(p.id)))
-    const firstErr = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
-    if (firstErr && !error.value) {
-      const reason = firstErr.reason
-      error.value = reason instanceof Error ? reason.message : String(reason)
+  function loadFullActivities(pids: string[], single: boolean): void {
+    const generation = loadGeneration
+    for (const pid of pids) {
+      ensureFullActivity(pid).catch((err) => {
+        if (generation !== loadGeneration) return
+        const message = err instanceof Error ? err.message : String(err)
+        if (single) error.value = message
+        else boardErrors.value = { ...boardErrors.value, [pid]: message }
+      })
     }
+  }
+  async function loadAllBoards() {
+    await Promise.allSettled(projects.value.map((p) => loadBoard(p.id)))
   }
   async function init() {
     if (initialized.value) return
@@ -213,7 +240,7 @@ export const useBoardStore = defineStore('board', () => {
   function selectProject(id: string) {
     currentProjectId.value = id
     if (!boards.value[id]) {
-      loadBoard(id).catch((e) => (error.value = e instanceof Error ? e.message : String(e)))
+      loadBoard(id).catch(() => {})
     }
   }
   function openTask(taskId: string, projectId?: string) {
@@ -260,6 +287,7 @@ export const useBoardStore = defineStore('board', () => {
   async function refresh() {
     // 旧请求仍会排空，但不能写回新一轮缓存；页面观察 loading，刷新后再补自身需要的历史。
     loadGeneration++
+    boardErrors.value = {}
     etags.value = {}
     versions.value = {}
     boardRequests.clearPending()
@@ -270,6 +298,8 @@ export const useBoardStore = defineStore('board', () => {
     try {
       await loadProjects()
       await loadAllBoards()
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
     } finally {
       loading.value = false
     }
@@ -277,11 +307,11 @@ export const useBoardStore = defineStore('board', () => {
 
   return {
     projects, modules, boards, etags, activityComplete, currentProjectId, selectedTaskId, selectedTaskProjectId,
-    conn, loading, error, initialized, centerScopeAll, decidedRecently,
-    projectList, allBoards, currentBoard, currentTasks, currentStatusCounts,
+    conn, loading, error, boardErrors, initialized, centerScopeAll, decidedRecently,
+    projectList, allBoards, currentBoard, currentBoardError, currentTasks, currentStatusCounts,
     currentProgress, pendingDecisions, pendingCount, decidedHistory, unlandedDecisions, unlandedCount, unlandedByTask, presumedLandedByTask, globalActivity, todayDoneCount, selectedBoard, selectedTask,
     isPulsing,
-    init, loadProjects, loadModules, loadBoard, loadAllBoards, ensureFullActivity, selectProject,
+    init, loadProjects, loadModules, loadBoard, loadAllBoards, ensureFullActivity, loadFullActivities, selectProject,
     openTask, closeTask, decide, undecide, startStream, stopStream, refresh,
   }
 })

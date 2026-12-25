@@ -716,9 +716,10 @@ function handleBoard(req, res, projectId, query = {}) {
   if (!projectId) return sendJson(res, 400, { ok: false, error: '缺 projectId' });
   const proj = resolveProjectSafe(projectId);
   if (!proj) return sendJson(res, 404, { ok: false, error: `未注册的项目「${projectId}」` });
+  const projectName = proj.name || projectId;
   try {
     const snapshot = activitySnapshot(proj.board);
-    if (!snapshot) return sendJson(res, 404, { ok: false, error: 'board.json 尚不存在（该项目还未建 board）' });
+    if (!snapshot) return sendJson(res, 404, { ok: false, error: `项目「${projectName}」的看板文件不存在：${proj.board}` });
     const fields = ['tasks', 'activity', 'all'].includes(query.fields) ? query.fields : 'all';
     const version = versionOf(snapshot.version);
     const since = typeof query.since === 'string' && /^[a-f0-9]{16}$/.test(query.since) ? query.since : null;
@@ -728,7 +729,7 @@ function handleBoard(req, res, projectId, query = {}) {
       if (replyNotModified(conditional, res, snapshot, 'board', query)) return;
     }
     const board = fields === 'tasks' ? readBoardFile(proj.board) : readMergedBoard(proj.board, snapshot);
-    if (!board) return sendJson(res, 404, { ok: false, error: 'board.json 尚不存在（该项目还未建 board）' });
+    if (!board) return sendJson(res, 404, { ok: false, error: `项目「${projectName}」的看板文件不存在：${proj.board}` });
     res.setHeader('X-Board-Version', version);
     if (fields === 'all') {
       let current = boardVersions.get(proj.board, version);
@@ -746,7 +747,7 @@ function handleBoard(req, res, projectId, query = {}) {
     sendJson(res, 200, { ...publicBoard, tasks: fields === 'activity' ? [] : board.tasks, activity });
   } catch (e) {
     res.removeHeader('ETag');
-    sendJson(res, 500, { ok: false, error: `board.json 或活动归档读取失败：${e.message}` });
+    sendJson(res, 500, { ok: false, error: `项目「${projectName}」的看板读不出来：${e.message}` });
   }
 }
 
@@ -754,6 +755,7 @@ function handleActivity(req, res, projectId, query = {}) {
   if (!projectId) return sendJson(res, 400, { ok: false, error: '缺 projectId' });
   const proj = resolveProjectSafe(projectId);
   if (!proj) return sendJson(res, 404, { ok: false, error: `未注册的项目「${projectId}」` });
+  const projectName = proj.name || projectId;
   const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}:\d{2}|Z)$/;
   const before = query.before === undefined ? Infinity : Date.parse(query.before);
   if ((query.before !== undefined && (typeof query.before !== 'string' || !isoTime.test(query.before))) || Number.isNaN(before)) {
@@ -762,10 +764,10 @@ function handleActivity(req, res, projectId, query = {}) {
   const limit = Math.min(1000, positiveInteger(query.limit, 100));
   try {
     const snapshot = activitySnapshot(proj.board);
-    if (!snapshot) return sendJson(res, 404, { ok: false, error: 'board.json 尚不存在（该项目还未建 board）' });
+    if (!snapshot) return sendJson(res, 404, { ok: false, error: `项目「${projectName}」的看板文件不存在：${proj.board}` });
     if (replyNotModified(req, res, snapshot, 'activity', query)) return;
     const board = readMergedBoard(proj.board, snapshot);
-    if (!board) return sendJson(res, 404, { ok: false, error: 'board.json 尚不存在（该项目还未建 board）' });
+    if (!board) return sendJson(res, 404, { ok: false, error: `项目「${projectName}」的看板文件不存在：${proj.board}` });
     const items = [];
     for (let i = board.activity.length - 1; i >= 0 && items.length < limit; i--) {
       const item = board.activity[i];
@@ -774,7 +776,7 @@ function handleActivity(req, res, projectId, query = {}) {
     sendJson(res, 200, { ok: true, items, nextBefore: items.length ? items[items.length - 1].ts : null });
   } catch (e) {
     res.removeHeader('ETag');
-    sendJson(res, 500, { ok: false, error: `board.json 或活动归档读取失败：${e.message}` });
+    sendJson(res, 500, { ok: false, error: `项目「${projectName}」的看板读不出来：${e.message}` });
   }
 }
 
@@ -787,10 +789,11 @@ function handleParallel(req, res, query) {
   if (!projectId || typeof projectId !== 'string') return sendJson(res, 400, { ok: false, error: '缺 project' });
   const proj = resolveProjectSafe(projectId);
   if (!proj) return sendJson(res, 404, { ok: false, error: `未注册的项目「${projectId}」` });
+  const projectName = proj.name || projectId;
   let board;
   try { board = readBoardFile(proj.board); }
-  catch (e) { return sendJson(res, 500, { ok: false, error: `board.json 解析失败：${e.message}` }); }
-  if (!board) return sendJson(res, 404, { ok: false, error: 'board.json 尚不存在' });
+  catch (e) { return sendJson(res, 500, { ok: false, error: `项目「${projectName}」的看板读不出来：${e.message}` }); }
+  if (!board) return sendJson(res, 404, { ok: false, error: `项目「${projectName}」的看板文件不存在：${proj.board}` });
   try {
     sendJson(res, 200, Object.assign({ ok: true }, buildParallelPlan(board.tasks)));
   } catch (e) {

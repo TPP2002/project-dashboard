@@ -95,6 +95,12 @@ function clearOwnerData() {
   store.decidedRecently.clear()
 }
 
+function retryCurrentBoard() {
+  const id = store.currentProjectId
+  if (!id) return
+  void store.loadBoard(id).catch(() => {})
+}
+
 onMounted(() => {
   void store.init().finally(() => { if (disposed) clearOwnerData() })
   document.addEventListener('visibilitychange', onVisibilityChange)
@@ -132,6 +138,10 @@ onBeforeUnmount(() => {
         <button class="btn btn-sm" type="button" @click="store.refresh()">重试</button>
         <span class="spacer" />
         <button class="btn btn-sm quiet" type="button" aria-label="关闭错误提示" @click="store.error = null"><Icon name="x" :size="14" /></button>
+      </div>
+      <div v-if="!store.error && store.currentBoardError" class="errbar">
+        <span class="errline"><Icon name="alertTri" :size="16" />{{ store.currentBoardError }}</span>
+        <button class="btn btn-sm" type="button" @click="retryCurrentBoard">重试</button>
       </div>
       <!-- 裸 router-view：视图切换即时可靠，不依赖 transitionend（out-in 在异步组件/受限动画环境会卡住）。 -->
       <router-view />
