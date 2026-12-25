@@ -145,7 +145,7 @@ export default defineComponent({
         <span v-else>{{ projectLetter(store.currentProjectId ?? '') }}</span>
       </span>
       <select id="project-select" :value="store.currentProjectId ?? ''" @change="onProject">
-        <option v-for="project in store.projectList" :key="project.id" :value="project.id">{{ project.name }}</option>
+        <option v-for="project in store.projectList" :key="project.id" :value="project.id">{{ project.name }}{{ store.boardErrors[project.id] ? '（看板读不到）' : '' }}</option>
       </select>
     </div>
     <span class="spacer" />

@@ -31,7 +31,7 @@ const GROUPS = [
   ['查询', ['list', 'show', 'inbox', 'cost', 'precheck', 'reconcile']],
   ['卡的生命周期', ['add', 'assign', 'unassign', 'unclaim', 'park', 'unpark', 'block', 'unblock', 'cancel', 'reopen',
     'edit', 'set', 'mark-landed', 'sync-progress']],
-  ['装机与维护', ['register', 'enroll', 'hooks-install', 'hooks-global', 'hooks-trunk-guard',
+  ['装机与维护', ['register', 'enroll', 'retire', 'hooks-install', 'hooks-global', 'hooks-trunk-guard',
     'release', 'claim-check', 'identifier-check', 'doctor', 'sync-from-git', 'cleanup', 'docs-audit', 'cloud', 'reconcile-schedule']],
   ['导入导出', ['import', 'backfill', 'onboard', 'render-index', 'snapshot', 'archive-activity']],
 ];
@@ -579,6 +579,20 @@ const COMMANDS = {
     ],
     examples: ['enroll --id myproj --name "我的项目" --root <项目路径>'],
     notes: [],
+  },
+  retire: {
+    summary: '把不要的项目从看板登记表里摘掉，数据先留底',
+    usage: 'retire <项目id> [--dry-run]',
+    args: [
+      ['<项目id>', '要从登记表摘掉的项目'],
+      ['--dry-run', '只检查并打印将留底的文件数与去处，不写任何文件'],
+    ],
+    examples: ['retire oldproj', 'retire oldproj --dry-run'],
+    notes: [
+      '项目还开着云同步时拒绝执行，先跑 cloud detach <项目id>。',
+      '留底目录为登记表旁的 retired/<项目id>-<YYYYMMDD>；只复制看板与活动文件，绝不删除项目目录。',
+      '同时备份登记表；调度台名单里的同名项目要另外下线。',
+    ],
   },
   'hooks-install': {
     summary: '给某个项目装 git 钩子与协议文本',
