@@ -46,7 +46,7 @@ test('R1 正常退役：摘登记、留底逐字节一致、备份存在、项�
   fs.writeFileSync(events, '{"a":1}\n');
   fs.mkdirSync(path.join(boardDir, 'nested'), { recursive: true });
   fs.writeFileSync(path.join(boardDir, 'nested', 'extra.json'), '{"nested":true}\n');
-  fs.writeFileSync(path.join(boardDir, 'board.json.lock'), 'lock');
+  fs.writeFileSync(path.join(boardDir, 'leftover.lock'), 'lock');
 
   const original = {
     board: fs.readFileSync(env.board),
@@ -159,4 +159,46 @@ test('R5 同一天退役两次同名 id：第二次留底目录带 -2，第一�
   assert.ok(dirs.some((n) => /^twice-\d{8}-2$/.test(n)));
   assert.ok(fs.readFileSync(path.join(firstDir, 'registry-entry.json')).equals(firstEntry));
   assert.ok(fs.readFileSync(path.join(firstDir, 'board.json')).equals(firstBoard));
+});
+
+test('R6 留底自定义看板文件', (t) => {
+  const dir = tempDir(t);
+  const reg = path.join(dir, 'registry.json');
+  const root = path.join(dir, 'project');
+  const board = path.join(root, 'custom-board.json');
+  cmds.register({ id: 'custom', name: '自定义', root, board, registry: reg });
+  const original = fs.readFileSync(board);
+  const result = retire({ _: ['custom'], registry: reg });
+  assert.deepEqual(fs.readFileSync(path.join(result.retiredDir, 'custom-board.json')), original);
+});
+
+test('R7 复制看板时项目锁已持有', (t) => {
+  const env = setup(t, 'locked', '锁测试');
+  const originalCopy = fs.copyFileSync;
+  let observed = false;
+  fs.copyFileSync = function (src, ...args) {
+    if (src === env.board) {
+      assert.throws(() => fs.openSync(env.board + '.lock', 'wx'), { code: 'EEXIST' });
+      assert.equal(JSON.parse(fs.readFileSync(env.board + '.lock', 'utf8')).pid, process.pid);
+      observed = true;
+    }
+    return originalCopy.call(this, src, ...args);
+  };
+  try { retire({ _: ['locked'], registry: env.reg }); }
+  finally { fs.copyFileSync = originalCopy; }
+  assert.equal(observed, true);
+});
+
+test('R8 项目目录缺失时不会重新创建', (t) => {
+  const env = setup(t, 'missing', '缺失目录');
+  fs.rmSync(env.root, { recursive: true, force: true });
+  retire({ _: ['missing'], registry: env.reg });
+  assert.equal(fs.existsSync(env.root), false);
+});
+
+test('R9 登记表权限保持不变', { skip: process.platform === 'win32' }, (t) => {
+  const env = setup(t, 'mode', '权限');
+  fs.chmodSync(env.reg, 0o600);
+  retire({ _: ['mode'], registry: env.reg });
+  assert.equal(fs.statSync(env.reg).mode & 0o777, 0o600);
 });

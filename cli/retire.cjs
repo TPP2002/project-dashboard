@@ -31,7 +31,7 @@ function boardFilesToBackup(boardPath) {
   catch { return []; }
   return entries
     .filter((entry) => entry.isFile()
-      && (entry.name === 'board.json' || /^activity-.*\.json$/.test(entry.name) || entry.name.endsWith('.jsonl')))
+      && (entry.name === path.basename(boardPath) || /^activity-.*\.json$/.test(entry.name) || entry.name.endsWith('.jsonl')))
     .map((entry) => path.join(dir, entry.name))
     .sort();
 }
@@ -57,10 +57,8 @@ function retire(flags) {
     const dataDir = path.dirname(registryPath);
     const retiredDir = uniquePath(path.join(dataDir, 'retired', `${id}-${stamp}`));
     const registryBackup = uniquePath(path.join(dataDir, `registry.json.bak-${stamp}-retire-${id}`));
-    const files = boardFilesToBackup(proj.board);
-    const total = 1 + files.length;
-
     if (dryRun) {
+      const total = 1 + boardFilesToBackup(proj.board).length;
       return {
         ok: true,
         dryRun: true,
@@ -72,12 +70,22 @@ function retire(flags) {
 
     fs.mkdirSync(retiredDir, { recursive: true });
     atomicWriteJsonSync(path.join(retiredDir, 'registry-entry.json'), entry);
-    for (const src of files) {
-      fs.copyFileSync(src, path.join(retiredDir, path.basename(src)));
+    let total = 1;
+    if (fs.existsSync(path.dirname(proj.board))) {
+      withLock(proj.lock, () => {
+        const files = boardFilesToBackup(proj.board);
+        for (const src of files) {
+          fs.copyFileSync(src, path.join(retiredDir, path.basename(src)));
+        }
+        total += files.length;
+      });
     }
     fs.copyFileSync(registryPath, registryBackup);
     delete reg.projects[id];
+    const mode = fs.statSync(registryPath).mode & 0o7777;
     atomicWriteJsonSync(registryPath, reg);
+    try { fs.chmodSync(registryPath, mode); }
+    catch (err) { if (process.platform !== 'win32') throw err; }
 
     return {
       ok: true,
